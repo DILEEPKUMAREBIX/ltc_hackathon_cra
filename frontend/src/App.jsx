@@ -1,106 +1,101 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import CustomerForm from './components/CustomerForm.jsx';
-import CustomerTable from './components/CustomerTable.jsx';
-import {
-  getCustomers,
-  createCustomer,
-  updateCustomer,
-  deleteCustomer,
-} from './api/client.js';
+import React, { useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import Dashboard from './components/Dashboard.jsx';
+import LoginPage from './components/LoginPage.jsx';
+import { clearAuthSession, getStoredAuth } from './auth/session.js';
+import { getCurrentUser, logout as logoutRequest } from './api/client.js';
 
 export default function App() {
-  const [customers, setCustomers] = useState([]);
-  const [editingCustomer, setEditingCustomer] = useState(null);
-  const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  const loadCustomers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await getCustomers();
-      setCustomers(res.data);
-      setError('');
-    } catch (err) {
-      setError('Failed to load CRA records. Is the backend running?');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [session, setSession] = useState({
+    accessToken: null,
+    user: null,
+    loading: true,
+  });
 
   useEffect(() => {
-    loadCustomers();
-  }, [loadCustomers]);
+    const storedAuth = getStoredAuth();
 
-  const showSuccess = (msg) => {
-    setSuccessMsg(msg);
-    setTimeout(() => setSuccessMsg(''), 3000);
-  };
+    if (!storedAuth?.accessToken) {
+      setSession({ accessToken: null, user: null, loading: false });
+      return;
+    }
 
-  const handleCreateOrUpdate = async (data) => {
-    try {
-      if (editingCustomer) {
-        await updateCustomer(editingCustomer.id, data);
-        showSuccess('Customer updated successfully.');
-      } else {
-        await createCustomer(data);
-        showSuccess('Customer created successfully.');
+    let isActive = true;
+
+    (async () => {
+      try {
+        const response = await getCurrentUser();
+        if (isActive) {
+          setSession({
+            accessToken: storedAuth.accessToken,
+            user: response.data,
+            loading: false,
+          });
+        }
+      } catch {
+        clearAuthSession();
+        if (isActive) {
+          setSession({ accessToken: null, user: null, loading: false });
+        }
       }
-      setEditingCustomer(null);
-      await loadCustomers();
-      setError('');
-    } catch (err) {
-      setError('Failed to save customer. Please check the form values.');
-    }
+    })();
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
+  const handleAuthenticated = (authData) => {
+    setSession({
+      accessToken: authData.accessToken,
+      user: authData.user,
+      loading: false,
+    });
   };
 
-  const handleEdit = (customer) => {
-    setEditingCustomer(customer);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleCancelEdit = () => {
-    setEditingCustomer(null);
-  };
-
-  const handleDelete = async (id) => {
+  const handleLogout = async () => {
     try {
-      await deleteCustomer(id);
-      showSuccess('Customer deleted successfully.');
-      await loadCustomers();
-    } catch (err) {
-      setError('Failed to delete customer.');
+      await logoutRequest();
+    } catch {
+      // Clear the local session even if the server cannot be reached.
+    } finally {
+      clearAuthSession();
+      setSession({ accessToken: null, user: null, loading: false });
     }
   };
+
+  if (session.loading) {
+    return <div className="app-loading">Restoring session...</div>;
+  }
 
   return (
-    <div className="app-container">
-      <header>
-        <h1>Customer Risk Assessment (CRA)</h1>
-        <p className="subtitle">KYC-based customer risk scoring dashboard</p>
-      </header>
-
-      {error && <div data-testid="error-banner" className="banner banner-error">{error}</div>}
-      {successMsg && <div data-testid="success-banner" className="banner banner-success">{successMsg}</div>}
-
-      <CustomerForm
-        initialData={editingCustomer}
-        onSubmit={handleCreateOrUpdate}
-        onCancel={handleCancelEdit}
-      />
-
-      <section className="records-section">
-        <h2>All CRA Records</h2>
-        {loading ? (
-          <p data-testid="loading-indicator">Loading...</p>
-        ) : (
-          <CustomerTable
-            customers={customers}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-          />
-        )}
-      </section>
-    </div>
+    <BrowserRouter>
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            session.user ? (
+              <Navigate to="/" replace />
+            ) : (
+              <LoginPage onAuthenticated={handleAuthenticated} />
+            )
+          }
+        />
+        <Route
+          path="/"
+          element={
+            session.user ? (
+              <Dashboard user={session.user} onLogout={handleLogout} />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route
+          path="*"
+          element={session.user ? <Navigate to="/" replace /> : <Navigate to="/login" replace />}
+        />
+      </Routes>
+    </BrowserRouter>
   );
 }

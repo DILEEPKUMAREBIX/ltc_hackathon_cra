@@ -13,15 +13,27 @@ import { test, expect } from '@playwright/test';
 
 const uniqueName = () => `Test Customer ${Date.now()}`;
 
+async function login(page) {
+  await page.goto('/login');
+  await page.getByTestId('input-username').fill('admin');
+  await page.getByTestId('input-password').fill('Password123!');
+  await page.getByTestId('btn-login').click();
+  await expect(page.getByRole('heading', { name: 'Customer Risk Assessment (CRA)' })).toBeVisible();
+}
+
 test.describe('CRA - Page load and listing', () => {
-  test('should load the page and display the CRA dashboard', async ({ page }) => {
+  test('should redirect unauthenticated users to login', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Customer Risk Assessment (CRA)' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible();
+  });
+
+  test('should load the page and display the CRA dashboard after login', async ({ page }) => {
+    await login(page);
     await expect(page.getByText('All CRA Records')).toBeVisible();
   });
 
   test('should display existing CRA records with risk scores', async ({ page }) => {
-    await page.goto('/');
+    await login(page);
     // Either the table or the empty-state message should be visible
     const table = page.getByTestId('customer-table');
     const emptyState = page.getByTestId('empty-state');
@@ -31,7 +43,7 @@ test.describe('CRA - Page load and listing', () => {
 
 test.describe('CRA - Create customer (Low risk)', () => {
   test('should create a low-risk individual customer', async ({ page }) => {
-    await page.goto('/');
+    await login(page);
 
     const name = uniqueName();
     await page.getByTestId('input-customer_name').fill(name);
@@ -54,7 +66,7 @@ test.describe('CRA - Create customer (Low risk)', () => {
 
 test.describe('CRA - Create customer (High risk)', () => {
   test('should create a high-risk customer with sanction match', async ({ page }) => {
-    await page.goto('/');
+    await login(page);
 
     const name = uniqueName();
     await page.getByTestId('input-customer_name').fill(name);
@@ -81,7 +93,7 @@ test.describe('CRA - Create customer (High risk)', () => {
 
 test.describe('CRA - Update customer', () => {
   test('should update an existing customer and recalculate risk', async ({ page }) => {
-    await page.goto('/');
+    await login(page);
 
     // Create a base customer first
     const name = uniqueName();
@@ -116,7 +128,7 @@ test.describe('CRA - Update customer', () => {
   });
 
   test('should allow cancelling an edit', async ({ page }) => {
-    await page.goto('/');
+    await login(page);
 
     const name = uniqueName();
     await page.getByTestId('input-customer_name').fill(name);
@@ -138,7 +150,7 @@ test.describe('CRA - Update customer', () => {
 
 test.describe('CRA - Delete customer', () => {
   test('should delete a customer record', async ({ page }) => {
-    await page.goto('/');
+    await login(page);
 
     const name = uniqueName();
     await page.getByTestId('input-customer_name').fill(name);
@@ -161,7 +173,7 @@ test.describe('CRA - Delete customer', () => {
 
 test.describe('CRA - Form validation', () => {
   test('should require mandatory fields before submission', async ({ page }) => {
-    await page.goto('/');
+    await login(page);
 
     // Try to submit without filling anything
     await page.getByTestId('btn-submit').click();

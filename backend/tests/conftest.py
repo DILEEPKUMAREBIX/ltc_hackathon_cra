@@ -5,6 +5,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.main import app
 from app.database import Base, get_db
+from app.auth import DEMO_ACCESS_TOKEN
 
 SQLALCHEMY_TEST_DATABASE_URL = "sqlite:///./test_cra.db"
 
@@ -24,6 +25,8 @@ def override_get_db():
 
 app.dependency_overrides[get_db] = override_get_db
 
+AUTH_HEADERS = {"Authorization": f"Bearer {DEMO_ACCESS_TOKEN}"}
+
 
 @pytest.fixture(scope="function", autouse=True)
 def setup_database():
@@ -34,4 +37,9 @@ def setup_database():
 
 @pytest.fixture
 def client():
+    return TestClient(app, headers=AUTH_HEADERS)
+
+
+@pytest.fixture
+def public_client():
     return TestClient(app)

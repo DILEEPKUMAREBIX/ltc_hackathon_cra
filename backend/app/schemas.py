@@ -31,3 +31,22 @@ class CustomerOut(CustomerBase):
     risk_level: str
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: "AuthUser"
+
+
+class AuthUser(BaseModel):
+    username: str
+    display_name: str
+
+
+TokenResponse.model_rebuild()
